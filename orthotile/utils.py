@@ -39,7 +39,7 @@ def get_img_filelist(dir_out):
     return image_paths
 
 
-def tile_rgb(arr, dir_out, d=256, pref="", ext=".tiff"):
+def tile_rgb(arr, dir_out, d=256, pref="", ext=".tiff", compression=None, quality=100):
     img = Image.fromarray(arr)
     w, h = img.size
     grid = product(range(0, h - h % d, d), range(0, w - w % d, d))
@@ -48,10 +48,12 @@ def tile_rgb(arr, dir_out, d=256, pref="", ext=".tiff"):
         out = os.path.join(dir_out, f"{pref}_{i}_{j}{ext}")
         cropped = img.crop(box)
         if ImageChops.invert(cropped).getbbox():
-            cropped.save(out)
+            cropped.save(out, compression, quality)
 
 
-def tile_alpha(img_files, arr, dir_out, d=256, pref="", ext=".tiff"):
+def tile_alpha(
+    img_files, arr, dir_out, d=256, pref="", ext=".tiff", compression=None, quality=100
+):
     img = Image.fromarray(arr)
     w, h = img.size
     grid = product(range(0, h - h % d, d), range(0, w - w % d, d))
@@ -60,17 +62,17 @@ def tile_alpha(img_files, arr, dir_out, d=256, pref="", ext=".tiff"):
         out = os.path.join(dir_out, f"{pref}_{i}_{j}{ext}")
         cropped = img.crop(box)
         if (i, j) in img_files:
-            cropped.save(out)
+            cropped.save(out, compression, quality)
 
 
-def channels_to_RGBA(img_files, dir_out, ext=".tiff"):
+def channels_to_RGBA(img_files, dir_out, ext=".tiff", compression=None, quality=100):
     for i, j in img_files:
         r = Image.open(os.path.join(dir_out, f"r_{i}_{j}{ext}"))
         g = Image.open(os.path.join(dir_out, f"g_{i}_{j}{ext}"))
         b = Image.open(os.path.join(dir_out, f"b_{i}_{j}{ext}"))
         a = Image.open(os.path.join(dir_out, f"a_{i}_{j}{ext}"))
         rgb = Image.merge("RGBA", (r, g, b, a))
-        rgb.save(os.path.join(dir_out, f"rgba_{i}_{j}{ext}"))
+        rgb.save(os.path.join(dir_out, f"rgba_{i}_{j}{ext}"), compression, quality)
 
 
 def delete_file_safe(file_path):
