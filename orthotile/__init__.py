@@ -61,7 +61,7 @@ class Tiler(object):
     def __init__(
         self,
         orthomosaic_image_path=None,
-        output_foldername=".",
+        output_folderpath=".",
     ):
         assert not (
             orthomosaic_image_path is None
@@ -77,22 +77,24 @@ class Tiler(object):
             raise ValueError(
                 f"Invalid input. Failed to open `{orthomosaic_img_path.name}` image."
             )
-        self.out = pathlib.Path(output_foldername).resolve()
-        self.ch = None
+        self.out = pathlib.Path(output_folderpath).resolve()
+        self.channel_shape = None
 
     def __generate_tile_rgba(self, channel, tile_dimensions):
         """Internal method for multithreaded image tiler"""
         assert channel in valid_channels, "Invalid channel detected"
         band = self.dataset.GetRasterBand(channels_indexes[channel])
-        self.ch = np.asarray(band.ReadAsArray())
+        ch_array = np.asarray(band.ReadAsArray())
+        if self.channel_shape is None:
+            self.channel_shape = ch_array.shape
         if channel == "a":
             img_files = get_img_filelist(self.out)
-            tile_alpha(img_files, self.ch, self.out, pref=channel, d=tile_dimensions)
+            tile_alpha(img_files, ch_array, self.out, pref=channel, d=tile_dimensions)
         else:
-            tile_rgb(self.ch, self.out, pref=channel, d=tile_dimensions)
+            tile_rgb(ch_array, self.out, pref=channel, d=tile_dimensions)
         # cleanup
         del band
-        del self.ch
+        del ch_array
 
     def generate_tiles(self, tile_dimensions=256):
         """Method for generating tiles of given dimensions from a original orthomosaic TIFF image.
@@ -130,3 +132,12 @@ class Tiler(object):
         **Returns:** list
         """
         return get_img_filelist(self.out)
+
+    @property
+    def get_metadata(self):
+        """
+        A property object that dumps output metadata.
+
+        **Returns:** list
+        """
+        return {"output_folder": self.out, "tile_shape": self.channel_shape}

@@ -9,7 +9,7 @@ A python library for generating tiles of given dimensions from a original orthom
 import orthotile
 
 # intialize class with suitable orthomosaic TIFF image and output folder path
-otiles = orthotile.Tiler(orthomosaic_image_path="orthomosaic_image.tiff", output_foldername=".")
+otiles = orthotile.Tiler(orthomosaic_image_path="orthomosaic_image.tiff", output_folderpath=".")
 # generate tiles of given dimension
 otiles.generate_tiles(tile_dimensions=512)
 ```

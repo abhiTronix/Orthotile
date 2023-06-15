@@ -75,6 +75,9 @@ def channels_to_RGBA(img_files, dir_out, ext=".tiff", compression=None, quality=
         rgb.save(os.path.join(dir_out, f"rgba_{i}_{j}{ext}"), compression, quality)
 
 
+
+
+
 def delete_file_safe(file_path):
     try:
         dfile = pathlib.Path(file_path)
