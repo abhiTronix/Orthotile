@@ -5,7 +5,7 @@ with open("README.md", "r") as fh:
 
 setuptools.setup(
     name="orthotile",
-    version="0.1.0",
+    version="0.1.1",
     author="Abhishek Singh Thakur",
     author_email="abhi.una12@gmail.com",
     description="A python library for generating tiles of given dimensions from a original orthomosaic TIFF image.",

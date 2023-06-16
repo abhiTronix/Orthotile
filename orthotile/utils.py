@@ -26,8 +26,8 @@ import glob
 import pathlib
 
 
-def get_img_filelist(dir_out):
-    image_paths = glob.glob(os.path.join(dir_out, "r*.tiff"))
+def get_img_filelist(dir_out, pattern="r*.tiff"):
+    image_paths = glob.glob(os.path.join(dir_out, pattern))
     image_paths = [
         (
             int(os.path.basename(image).split("_")[1]),
@@ -48,7 +48,7 @@ def tile_rgb(arr, dir_out, d=256, pref="", ext=".tiff", compression=None, qualit
         out = os.path.join(dir_out, f"{pref}_{i}_{j}{ext}")
         cropped = img.crop(box)
         if ImageChops.invert(cropped).getbbox():
-            cropped.save(out, compression, quality)
+            cropped.save(out, compression=compression, quality=quality)
 
 
 def tile_alpha(
@@ -62,7 +62,7 @@ def tile_alpha(
         out = os.path.join(dir_out, f"{pref}_{i}_{j}{ext}")
         cropped = img.crop(box)
         if (i, j) in img_files:
-            cropped.save(out, compression, quality)
+            cropped.save(out, compression=compression, quality=quality)
 
 
 def channels_to_RGBA(img_files, dir_out, ext=".tiff", compression=None, quality=100):
@@ -72,10 +72,11 @@ def channels_to_RGBA(img_files, dir_out, ext=".tiff", compression=None, quality=
         b = Image.open(os.path.join(dir_out, f"b_{i}_{j}{ext}"))
         a = Image.open(os.path.join(dir_out, f"a_{i}_{j}{ext}"))
         rgb = Image.merge("RGBA", (r, g, b, a))
-        rgb.save(os.path.join(dir_out, f"rgba_{i}_{j}{ext}"), compression, quality)
-
-
-
+        rgb.save(
+            os.path.join(dir_out, f"rgba_{i}_{j}{ext}"),
+            compression=compression,
+            quality=quality,
+        )
 
 
 def delete_file_safe(file_path):
@@ -87,6 +88,11 @@ def delete_file_safe(file_path):
             dfile.exists() and dfile.unlink()
     except Exception as e:
         print(str(e))
+
+
+def delete_tiles(img_files, dir_out, ext=".tiff"):
+    for i, j in img_files:
+        delete_file_safe(os.path.join(dir_out, f"rgba_{i}_{j}{ext}"))
 
 
 def delete_channel_files(img_files, dir_out, ext=".tiff"):
