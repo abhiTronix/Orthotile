@@ -1,7 +1,6 @@
 # Orthotile
 
-
-A python library for generating tiles of given dimensions from a original orthomosaic TIFF image.
+A python library for manipulating high-res Orthomosaic TIFF image for Computer Vision tasks.
 
 ## Usage example
 
