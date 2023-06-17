@@ -20,16 +20,7 @@ limitations under the License.
 """
 
 """
-A python library for generating tiles of given dimensions from a original orthomosaic TIFF image.
-
-Usage example:
-
-  import orthotile
-
-  otiles = orthotile.Tiler(orthomosaic_image_path)
-  otiles.generate_tiles(tile_dimensions)
-
-you will generate and save RGBA TIFF tiles of given dimensions.
+A python library for manipulating high-res Orthomosaic TIFF image for Computer Vision tasks.
 """
 
 from osgeo import gdal
