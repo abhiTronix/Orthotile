@@ -45,7 +45,7 @@ __author__ = "Abhishek Singh Thakur"
 __copyright__ = "Copyright (c) 2023 Abhishek Thakur(@abhiTronix) <abhi.una12@gmail.com>"
 __license__ = "Apache-2.0 license"
 __email__ = "abhi.una12@gmail.com"
-__version__ = "0.1.0"
+__version__ = "0.1.2"
 
 valid_channels = ["r", "g", "b", "a"]
 channels_indexes = {"r": 1, "g": 2, "b": 3, "a": 4}
@@ -142,7 +142,8 @@ class Tiler(object):
         """
         return {
             "tiles_folder_path": self.out,
-            "orthomosaic_channel_shape": self.channel_shape,
+            "orthomosaic_channel_width": self.channel_shape[1],
+            "orthomosaic_channel_height": self.channel_shape[0],
             "tiles_size": self.tiles_size,
         }
 
@@ -153,7 +154,8 @@ class Stitcher(object):
     def __init__(
         self,
         tiles_folder_path,
-        orthomosaic_channel_shape,
+        orthomosaic_channel_width,
+        orthomosaic_channel_height,
         tiles_size,
     ):
         # check if tiles_folder_path is provided
@@ -179,11 +181,14 @@ class Stitcher(object):
         self.__tiles_coor.sort()
 
         # verify and extract original width and height of orthomosaic image
-        assert (
-            isinstance(orthomosaic_channel_shape, (list, tuple))
-            and len(orthomosaic_channel_shape) == 2
-        ), f"Invalid {orthomosaic_channel_shape} value!"
-        org_w, org_h = orthomosaic_channel_shape
+        assert isinstance(
+            orthomosaic_channel_width, int
+        ), f"Invalid {orthomosaic_channel_width} value!"
+        assert isinstance(
+            orthomosaic_channel_height, int
+        ), f"Invalid {orthomosaic_channel_height} value!"
+        org_w = orthomosaic_channel_width
+        org_h = orthomosaic_channel_height
 
         # verify tile size
         assert (
@@ -192,10 +197,10 @@ class Stitcher(object):
         self.tiles_size = tiles_size
 
         # calculate new width and height
-        new_width = org_w - org_w % tiles_size
-        new_height = org_h - org_w % tiles_size
+        # new_width = org_w - org_w % tiles_size
+        # new_height = org_h - org_w % tiles_size
         # create new blank RGBA image with new width and height
-        self.new_ortho_image = Image.new("RGBA", (new_width, new_height))
+        self.new_ortho_image = Image.new("RGBA", (org_w, org_h))
 
         # calculate orthomosaic image grid
         self.orthomosaic_grid = product(

@@ -23,7 +23,8 @@ import orthotile
 # orthomosaic image channel shape and tile dimension/size
 sticher = orthotile.Stitcher(
     tiles_folder_path=".",
-    orthomosaic_channel_shape=(57588, 47222),
+    orthomosaic_channel_width=57588,
+    orthomosaic_channel_height=47222,
     tiles_size=512,
 )
 
