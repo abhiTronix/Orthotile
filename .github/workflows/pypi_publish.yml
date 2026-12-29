@@ -14,6 +14,7 @@
 
 name: Orthotile PyPI Publisher
 
+# Publish a GitHub release with the tag orthotile-<version> to start it.
 on:
   release:
     types: [published]
@@ -22,6 +23,9 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
   build:
     name: Build and check release
     runs-on: ubuntu-24.04
@@ -56,12 +60,13 @@ jobs:
 
   pypi-publish:
     name: Publish to PyPI
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-24.04
     environment:
       name: pypi
       url: https://pypi.org/p/orthotile
     permissions:
+      contents: write # attach the files to the release
       id-token: write # Trusted Publishing + PEP 740 attestations
     steps:
       - uses: actions/download-artifact@v8
@@ -70,3 +75,8 @@ jobs:
           path: dist/
       - name: publish_to_pypi
         uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Attach the same files to the GitHub release
+        run: gh release upload "$GITHUB_REF_NAME" dist/*.whl dist/*.tar.gz
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

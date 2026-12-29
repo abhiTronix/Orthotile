@@ -107,7 +107,7 @@ poetry run ruff format .
 
 Or with pip 25.1 or newer, in a virtual environment: `python -m pip install -e . --group dev`.
 
-To release, raise `version` in `pyproject.toml` and publish a GitHub release with the tag `orthotile-<version>`. The package is then built, tested and published to PyPI automatically.
+To release, raise `version` in `pyproject.toml` and publish a GitHub release with the tag `orthotile-<version>`. The package is then tested, built and published to PyPI automatically, and the same wheel and `.tar.gz` are attached to the release.
 
 ## License
 
