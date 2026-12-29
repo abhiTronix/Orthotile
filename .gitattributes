@@ -1,0 +1,32 @@
+# Basic .gitattributes for an orthotile repo.
+
+# Set the default behavior, in case people don't have core.autocrlf set.
+* text=auto eol=lf
+
+# Binary data types
+*.gif binary
+*.ico binary
+*.jpg binary
+*.bmp binary
+*.webp binary
+*.svg binary
+*.png binary
+*.tif binary
+*.tiff binary
+*.whl binary
+*.zip binary
+
+# Language aware diff headers
+*.css   diff=css
+*.html  diff=html
+*.py    diff=python
+*.md    diff=markdown
+
+# Linguist language overrides
+*.py linguist-language=Python
+*.md linguist-language=Markdown
+*.js linguist-language=JavaScript
+*.sh linguist-language=Shell
+*.css linguist-language=CSS
+*.html linguist-language=HTML
+*.yml linguist-language=YAML
