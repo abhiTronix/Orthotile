@@ -1,0 +1,54 @@
+name: Question
+description: Have any questions regarding Orthotile?
+title: "[Question]: "
+labels: ["question"]
+body:
+  - type: checkboxes
+    attributes:
+      label: Issue Checklist
+      description: "By posting this issue you acknowledge the following:"
+      options:
+        - label: I have searched open or closed [issues](https://github.com/abhiTronix/Orthotile/issues?q=is%3Aissue) and found nothing related or helpful.
+          required: true
+        - label: I have read the [README](https://github.com/abhiTronix/Orthotile#readme) and found nothing related or helpful.
+          required: true
+  - type: textarea
+    attributes:
+      label: Describe your Question
+      description: Please describe your question thoroughly here. What are you trying to accomplish?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Python Code(Optional)
+      description: Share the python code you are using(only if available) here or else leave this block empty. You can directly paste your python code here, no need for any backticks or formatting.
+      render: python
+  - type: input
+    attributes:
+      label: Orthotile Version
+      description: What version of Orthotile are you running? Run command `python -c "import orthotile; print(orthotile.__version__)"` to find out.
+      placeholder: ex. 0.2.0
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Python version
+      description: What version of Python are you running Orthotile on? Run command `python -V` to find out.
+      placeholder: ex. 3.14
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Operating System version
+      description: What Operating System are you using?
+      placeholder: ex. Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Any other Relevant Information?
+      description: Provide any other relevant information if available or else leave this block empty. If applicable, you can also drag-and-drop mockups or screenshots images here, or link to external assets.
+      placeholder: |-
+        ex. Related Issue: xyz/foo#4083
+    validations:
+      required: false

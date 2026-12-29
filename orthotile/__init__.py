@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 ===============================================
 orthotile library source-code is deployed under the Apache 2.0 License:
@@ -19,239 +18,198 @@ limitations under the License.
 ===============================================
 """
 
-"""
-A python library for manipulating high-res Orthomosaic TIFF image for Computer Vision tasks.
-"""
-
-from osgeo import gdal
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from .utils import (
-    tile_rgb,
-    tile_alpha,
-    channels_to_RGBA,
-    get_img_filelist,
-    delete_channel_files,
-    delete_tiles,
-)
+# import the necessary packages
+import io
+import logging
 from datetime import datetime
+from importlib.metadata import version
 from itertools import product
-from PIL import Image
-from tqdm import tqdm
+from pathlib import Path
+
 import numpy as np
-import pathlib
-import os
+import rasterio
+from PIL import Image
+from rasterio.errors import RasterioIOError
+from rasterio.windows import Window
+from tqdm import tqdm
 
-__author__ = "Abhishek Singh Thakur"
-__copyright__ = "Copyright (c) 2023 Abhishek Thakur(@abhiTronix) <abhi.una12@gmail.com>"
-__license__ = "Apache-2.0 license"
-__email__ = "abhi.una12@gmail.com"
-__version__ = "0.1.2"
+from .utils import get_tile_coordinates, get_tile_path, validate_size
 
-valid_channels = ["r", "g", "b", "a"]
-channels_indexes = {"r": 1, "g": 2, "b": 3, "a": 4}
+__all__ = ["Stitcher", "Tiler"]
+__author__ = "Abhishek Thakur (@abhiTronix) <abhi.una12@gmail.com>"
+__version__ = version("orthotile")
+
+# define logger
+logger = logging.getLogger(__name__)
 
 
-class Tiler(object):
-    """Interface for the Orthomosaic TIFF Image Tiler."""
+class Tiler:
+    """
+    Splits an orthomosaic TIFF image into RGBA tiles named `rgba_{row}_{column}.tiff`, where `row`
+    and `column` are the position of the tile's top-left pixel in the orthomosaic.
+    """
 
-    def __init__(
-        self,
-        orthomosaic_image_path=None,
-        output_folderpath=".",
-    ):
-        assert not (
-            orthomosaic_image_path is None
-        ), "No input. Kindly provide a valid orthomosaic TIFF image file."
-        orthomosaic_img_path = pathlib.Path(orthomosaic_image_path)
-        assert orthomosaic_img_path.is_file() and orthomosaic_img_path.suffix in [
-            ".tif",
-            ".tiff",
-        ], f"Image file `{orthomosaic_img_path.resolve()}` doesn't exist or invalid, Kindly provide a valid orthomosaic TIFF image file."
+    def __init__(self, orthomosaic_image_path: str | Path, output_folderpath: str | Path = "."):
+        """
+        Parameters:
+            orthomosaic_image_path (string/Path): path of an 8-bit RGB or RGBA TIFF image.
+            output_folderpath (string/Path): folder for the tiles, created if missing.
+        """
+        self.image_path = Path(orthomosaic_image_path).resolve()
+        if not self.image_path.is_file() or self.image_path.suffix.lower() not in (".tif", ".tiff"):
+            raise ValueError(f"`{self.image_path}` doesn't exist or isn't a TIFF image file.")
         try:
-            self.dataset = gdal.Open(str(orthomosaic_img_path.resolve()))
-        except Exception as e:
-            print(str(e))
+            with rasterio.open(self.image_path) as dataset:
+                self.width, self.height = dataset.width, dataset.height
+                bands, dtypes = dataset.count, set(dataset.dtypes)
+        except RasterioIOError as e:
+            raise ValueError(f"Failed to open `{self.image_path}` as a TIFF image.") from e
+        if bands not in (3, 4) or dtypes != {"uint8"}:
             raise ValueError(
-                f"Invalid input. Failed to open `{orthomosaic_img_path.name}` image."
+                f"Only 8-bit RGB and RGBA images are supported, but `{self.image_path.name}` "
+                f"has {bands} band(s) of type {', '.join(sorted(dtypes))}."
             )
-        self.out = pathlib.Path(output_folderpath).resolve()
-        self.channel_shape = None
+        self.out = Path(output_folderpath).resolve()
         self.tiles_size = None
 
-    def __generate_tile_rgba(self, channel, tile_dimensions):
-        """Internal method for multithreaded image tiler"""
-        assert channel in valid_channels, "Invalid channel detected"
-        band = self.dataset.GetRasterBand(channels_indexes[channel])
-        ch_array = np.asarray(band.ReadAsArray())
-        if self.channel_shape is None:
-            self.channel_shape = ch_array.shape
-        if self.tiles_size is None:
-            self.tiles_size = tile_dimensions
-        if channel == "a":
-            img_files = get_img_filelist(self.out)
-            tile_alpha(img_files, ch_array, self.out, pref=channel, d=tile_dimensions)
-        else:
-            tile_rgb(ch_array, self.out, pref=channel, d=tile_dimensions)
-        # cleanup
-        del band
-        del ch_array
-
-    def generate_tiles(self, tile_dimensions=256):
-        """Method for generating tiles of given dimensions from a original orthomosaic TIFF image.
+    def generate_tiles(self, tile_dimensions: int = 256, pad_edges: bool = True) -> None:
+        """
+        Generates square tiles of the given dimension. Blank (fully white) tiles are skipped.
 
         Parameters:
-        tile_dimensions (int): dimension of output tiles
+            tile_dimensions (int): width and height of the tiles in pixels.
+            pad_edges (bool): what to do with the right and bottom edges if the image size isn't a
+                multiple of `tile_dimensions`. `True` fills up these tiles with transparent pixels,
+                `False` leaves the edges out.
         """
-        print("Generating channels files. Please wait...")
-        # multithreaded tiling
-        with tqdm(total=len(valid_channels)) as pbar:
-            with ThreadPoolExecutor(max_workers=1) as ex:
-                futures = [
-                    ex.submit(self.__generate_tile_rgba, channel, tile_dimensions)
-                    for channel in valid_channels
-                ]
-                for future in as_completed(futures):
-                    result = future.result()
-                    pbar.update(1)
+        size = validate_size("tile_dimensions", tile_dimensions)
+        rows = range(0, self.height if pad_edges else self.height - self.height % size, size)
+        columns = range(0, self.width if pad_edges else self.width - self.width % size, size)
+        if not rows or not columns:
+            raise ValueError(
+                f"`tile_dimensions` {size} is larger than the {self.width}x{self.height} image. "
+                "Use smaller tiles or `pad_edges=True`."
+            )
+        if not pad_edges and (self.height % size or self.width % size):
+            logger.warning(
+                "Leaving out the last %d column(s) and %d row(s) of the image.",
+                self.width % size,
+                self.height % size,
+            )
 
-        img_files = get_img_filelist(self.out)
-        try:
-            print("Merging channel files...")
-            channels_to_RGBA(img_files, self.out)
-            print("Cleaning leftover files...")
-            delete_channel_files(img_files, self.out)
-        except Exception as e:
-            raise RuntimeError(str(e))
-        print("Tiling operation completed successfully!!!")
+        self.out.mkdir(parents=True, exist_ok=True)
+        # tiles of another image or size would get mixed up with the new ones
+        if get_tile_coordinates(self.out):
+            raise FileExistsError(
+                f"`{self.out}` already has tiles. Remove them or use another folder."
+            )
+
+        with rasterio.open(self.image_path) as dataset:
+            for row, column in tqdm(
+                product(rows, columns), total=len(rows) * len(columns), desc="Tiling"
+            ):
+                height, width = min(size, self.height - row), min(size, self.width - column)
+                bands = dataset.read(window=Window(column, row, width, height))
+                if (bands[:3] == 255).all():
+                    continue
+                tile = np.zeros((size, size, 4), dtype=np.uint8)
+                tile[:height, :width, :3] = np.moveaxis(bands[:3], 0, -1)
+                tile[:height, :width, 3] = bands[3] if len(bands) == 4 else 255
+                Image.fromarray(tile).save(get_tile_path(self.out, row, column))
+        self.tiles_size = size
 
     @property
-    def get_tile_coordinates(self):
+    def get_tile_coordinates(self) -> list[tuple[int, int]]:
         """
-        A property object that dumps coordinates of each valid tile.
+        A property object that dumps `(row, column)` coordinates of each generated tile.
 
-        **Returns:** list
+        **Returns:** A list of tuples
         """
-        return get_img_filelist(self.out)
+        return get_tile_coordinates(self.out)
 
     @property
-    def get_metadata(self):
+    def get_metadata(self) -> dict:
         """
-        A property object that dumps output metadata.
+        A property object that dumps the parameters `Stitcher` needs to stitch the tiles.
 
-        **Returns:** dict
+        **Returns:** A dictionary
         """
+        if self.tiles_size is None:
+            raise RuntimeError("No metadata yet. Call `generate_tiles()` first.")
         return {
             "tiles_folder_path": self.out,
-            "orthomosaic_channel_width": self.channel_shape[1],
-            "orthomosaic_channel_height": self.channel_shape[0],
+            "orthomosaic_channel_width": self.width,
+            "orthomosaic_channel_height": self.height,
             "tiles_size": self.tiles_size,
         }
 
 
-class Stitcher(object):
-    """Interface for the Orthomosaic TIFF Image tiles Stitcher."""
+class Stitcher:
+    """
+    Stitches tiles generated by `Tiler` back into one image. Missing tiles stay transparent.
+    """
 
     def __init__(
         self,
-        tiles_folder_path,
-        orthomosaic_channel_width,
-        orthomosaic_channel_height,
-        tiles_size,
+        tiles_folder_path: str | Path,
+        orthomosaic_channel_width: int,
+        orthomosaic_channel_height: int,
+        tiles_size: int,
     ):
-        # check if tiles_folder_path is provided
-        assert not (
-            tiles_folder_path is None
-        ), "No input. Kindly provide a valid orthomosaic TIFF tiles folder path."
-        self.tiles_folder_path = pathlib.Path(tiles_folder_path)
+        """
+        Parameters:
+            tiles_folder_path (string/Path): folder of the tiles.
+            orthomosaic_channel_width (int): width of the original orthomosaic in pixels.
+            orthomosaic_channel_height (int): height of the original orthomosaic in pixels.
+            tiles_size (int): width and height of the tiles in pixels.
+        """
+        self.tiles_folder_path = Path(tiles_folder_path)
+        if not self.tiles_folder_path.is_dir():
+            raise ValueError(f"Tiles folder `{self.tiles_folder_path.resolve()}` doesn't exist.")
+        self.width = validate_size("orthomosaic_channel_width", orthomosaic_channel_width)
+        self.height = validate_size("orthomosaic_channel_height", orthomosaic_channel_height)
+        self.tiles_size = validate_size("tiles_size", tiles_size)
 
-        # verify and extract RGBA TIFF tiles
-        assert self.tiles_folder_path.is_dir() and any(
-            self.tiles_folder_path.iterdir()
-        ), f"Folder {self.tiles_folder_path.resolve()} doesn't exist or empty, Kindly provide a valid orthomosaic TIFF tiles folder path."
-        all_tiles = self.tiles_folder_path.glob("rgba*.tiff")
-        # extract coordinates from tiles filenames
-        self.__tiles_coor = [
-            (
-                int(os.path.basename(tile).split("_")[1]),
-                int(os.path.basename(tile).split("_")[2].split(".")[0]),
-            )
-            for tile in all_tiles
-        ]
-        # sort them
-        self.__tiles_coor.sort()
-
-        # verify and extract original width and height of orthomosaic image
-        assert isinstance(
-            orthomosaic_channel_width, int
-        ), f"Invalid {orthomosaic_channel_width} value!"
-        assert isinstance(
-            orthomosaic_channel_height, int
-        ), f"Invalid {orthomosaic_channel_height} value!"
-        org_w = orthomosaic_channel_width
-        org_h = orthomosaic_channel_height
-
-        # verify tile size
-        assert (
-            isinstance(tiles_size, int) and tiles_size > 5
-        ), f"Invalid {tiles_size} value!"
-        self.tiles_size = tiles_size
-
-        # calculate new width and height
-        # new_width = org_w - org_w % tiles_size
-        # new_height = org_h - org_w % tiles_size
-        # create new blank RGBA image with new width and height
-        self.new_ortho_image = Image.new("RGBA", (org_w, org_h))
-
-        # calculate orthomosaic image grid
-        self.orthomosaic_grid = product(
-            range(0, org_h - org_h % tiles_size, tiles_size),
-            range(0, org_w - org_w % tiles_size, tiles_size),
-        )
-
-    def __stitch_tiles(self, tile_coordinate):
-        """Internal method for multithreaded image tiler"""
-        assert not tile_coordinate is None, "Invalid tile coordinates"
-        (i, j) = tile_coordinate
-        if (i, j) in self.__tiles_coor:
-            tile_image = Image.open(
-                os.path.join(self.tiles_folder_path, f"rgba_{i}_{j}.tiff")
-            )
-            box = (j, i, j + self.tiles_size, i + self.tiles_size)
-            self.new_ortho_image.paste(tile_image, box)
-
-    def stitch(self, extension=".png", cleanup_tiles=False):
-        """Method for stitching multiple tiles into a original orthomosaic image.
+    def stitch(self, extension: str = ".png", cleanup_tiles: bool = False) -> None:
+        """
+        Stitches the tiles and saves the image as `{timestamp}_rgba{extension}` in the tiles folder.
 
         Parameters:
-        extension (string): extension of orthomosaic tile. Default is `.png`.
-        cleanup_tiles (bool): Cleanup tiles after stitching?
+            extension (string): file extension of the image. Its format must support transparency.
+            cleanup_tiles (bool): delete the tiles after the image is saved?
         """
-        print("Stitching tiles. Please wait...")
-        # multithreaded stitching
-        with tqdm(total=len(valid_channels)) as pbar:
-            with ThreadPoolExecutor(max_workers=1) as ex:
-                futures = [
-                    ex.submit(self.__stitch_tiles, tile_coor)
-                    for tile_coor in self.orthomosaic_grid
-                ]
-                for future in as_completed(futures):
-                    result = future.result()
-                    pbar.update(1)
+        # fail before the long work, not after it
         try:
-            time_str = datetime.now().strftime("%Y_%m_%d-%I_%M_%S_%p")
-            save_path = os.path.join(
-                self.tiles_folder_path, f"{time_str}_rgba{extension}"
+            Image.new("RGBA", (1, 1)).save(
+                io.BytesIO(), Image.registered_extensions()[extension.lower()]
             )
-            print(f"Saving orthomosaic file at {save_path}...")
-            self.new_ortho_image.save(save_path, compress_level=1)
-            if cleanup_tiles:
-                print("Cleaning leftover files...")
-                tiles_paths = get_img_filelist(self.tiles_folder_path, pattern="rgba_*")
-                delete_tiles(
-                    tiles_paths,
-                    self.tiles_folder_path,
-                )
-                del self.new_ortho_image
-        except Exception as e:
-            raise RuntimeError(str(e))
-        print("Stitching operation completed successfully!!!")
+        except (KeyError, OSError) as e:
+            raise ValueError(f"Can't save an RGBA image with `{extension}` extension.") from e
+        coordinates = get_tile_coordinates(self.tiles_folder_path)
+        if not coordinates:
+            raise ValueError(f"No tiles found in `{self.tiles_folder_path.resolve()}`.")
+
+        # ponytail: whole image in memory (4 bytes per pixel), write windows with rasterio if too big
+        image = Image.new("RGBA", (self.width, self.height))
+        for row, column in tqdm(coordinates, desc="Stitching"):
+            path = get_tile_path(self.tiles_folder_path, row, column)
+            # opened by path, Pillow would memory-map the tile and Windows couldn't delete it
+            with path.open("rb") as file, Image.open(file) as tile:
+                if (
+                    tile.size != (self.tiles_size,) * 2
+                    or row >= self.height
+                    or column >= self.width
+                ):
+                    raise ValueError(
+                        f"Tile `{path.name}` of size {tile.size} doesn't fit a {self.width}x"
+                        f"{self.height} image with tiles of size {self.tiles_size}."
+                    )
+                image.paste(tile, (column, row))
+
+        timestamp = datetime.now().strftime("%Y_%m_%d-%I_%M_%S_%p")
+        save_path = self.tiles_folder_path / f"{timestamp}_rgba{extension}"
+        image.save(save_path, compress_level=1)
+        logger.info("Saved orthomosaic image at `%s`.", save_path)
+        if cleanup_tiles:
+            for row, column in coordinates:
+                get_tile_path(self.tiles_folder_path, row, column).unlink(missing_ok=True)

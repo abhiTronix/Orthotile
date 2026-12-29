@@ -1,0 +1,102 @@
+[build-system]
+requires = ["setuptools>=77.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "orthotile"
+version = "0.2.0"
+description = "A python library for splitting high-res Orthomosaic TIFF images into tiles for Computer Vision tasks, and stitching them back."
+readme = "README.md"
+authors = [{name = "Abhishek Thakur", email = "abhi.una12@gmail.com"}]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
+keywords = [
+    "orthomosaic",
+    "GeoTIFF",
+    "TIFF",
+    "tiles",
+    "stitching",
+    "drone",
+    "Computer Vision",
+    "Image Processing",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS :: MacOS X",
+    "Operating System :: Microsoft :: Windows",
+    "Topic :: Scientific/Engineering :: GIS",
+    "Topic :: Scientific/Engineering :: Image Processing",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=2.3.3",
+    "Pillow>=12.0.0",
+    "rasterio>=1.5.0",
+    "tqdm>=4.67.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/abhiTronix/Orthotile"
+"Bug Reports" = "https://github.com/abhiTronix/Orthotile/issues"
+Funding = "https://ko-fi.com/W7W8WTYO"
+Source = "https://github.com/abhiTronix/Orthotile"
+Changelog = "https://github.com/abhiTronix/Orthotile/releases"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0",
+    "pytest-cov>=7.0",
+    "ruff==0.17.8",
+]
+
+[tool.setuptools]
+packages = ["orthotile"]
+
+[tool.setuptools.package-data]
+orthotile = ["py.typed"]
+
+[tool.poetry]
+# `[dependency-groups]` table needs Poetry 2.2
+requires-poetry = ">=2.2"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    "error",
+    # test images have no geotransform
+    "ignore::rasterio.errors.NotGeoreferencedWarning",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # Pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "UP",   # pyupgrade
+    "C4",   # flake8-comprehensions
+    "SIM",  # flake8-simplify
+    "PIE",  # flake8-pie
+    "RUF",  # Ruff-specific rules
+]
+ignore = [
+    "E501",   # line-too-long (handled by formatter)
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"

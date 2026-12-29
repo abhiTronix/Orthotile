@@ -18,86 +18,51 @@ limitations under the License.
 ===============================================
 """
 
-from PIL import Image, ImageChops
-from itertools import product
-import os
-import sys
-import glob
-import pathlib
+# import the necessary packages
+import re
+from pathlib import Path
+
+# only files written by the Tiler, never other TIFFs that share the folder
+TILE_NAME = re.compile(r"rgba_(\d+)_(\d+)\.tiff")
 
 
-def get_img_filelist(dir_out, pattern="r*.tiff"):
-    image_paths = glob.glob(os.path.join(dir_out, pattern))
-    image_paths = [
-        (
-            int(os.path.basename(image).split("_")[1]),
-            int(os.path.basename(image).split("_")[2].split(".")[0]),
-        )
-        for image in image_paths
-    ]
-    image_paths.sort()
-    return image_paths
+def get_tile_path(folder: str | Path, row: int, column: int) -> Path:
+    """
+    Returns the path of the tile whose top-left pixel is at the given row and column.
+
+    Parameters:
+        folder (string/Path): folder of the tiles.
+        row (int): top pixel row of the tile.
+        column (int): left pixel column of the tile.
+
+    **Returns:** A Path
+    """
+    return Path(folder) / f"rgba_{row}_{column}.tiff"
 
 
-def tile_rgb(arr, dir_out, d=256, pref="", ext=".tiff", compression=None, quality=100):
-    img = Image.fromarray(arr)
-    w, h = img.size
-    grid = product(range(0, h - h % d, d), range(0, w - w % d, d))
-    for i, j in grid:
-        box = (j, i, j + d, i + d)
-        out = os.path.join(dir_out, f"{pref}_{i}_{j}{ext}")
-        cropped = img.crop(box)
-        if ImageChops.invert(cropped).getbbox():
-            cropped.save(out, compression=compression, quality=quality)
+def get_tile_coordinates(folder: str | Path) -> list[tuple[int, int]]:
+    """
+    Returns sorted `(row, column)` coordinates of all tiles in the given folder.
+
+    Parameters:
+        folder (string/Path): folder of the tiles.
+
+    **Returns:** A list of tuples
+    """
+    names = (TILE_NAME.fullmatch(path.name) for path in Path(folder).iterdir())
+    return sorted((int(name[1]), int(name[2])) for name in names if name)
 
 
-def tile_alpha(
-    img_files, arr, dir_out, d=256, pref="", ext=".tiff", compression=None, quality=100
-):
-    img = Image.fromarray(arr)
-    w, h = img.size
-    grid = product(range(0, h - h % d, d), range(0, w - w % d, d))
-    for i, j in grid:
-        box = (j, i, j + d, i + d)
-        out = os.path.join(dir_out, f"{pref}_{i}_{j}{ext}")
-        cropped = img.crop(box)
-        if (i, j) in img_files:
-            cropped.save(out, compression=compression, quality=quality)
+def validate_size(name: str, value: int) -> int:
+    """
+    Validates that the given value is a positive integer.
 
+    Parameters:
+        name (string): name of the parameter, for the error message.
+        value (int): value to validate.
 
-def channels_to_RGBA(img_files, dir_out, ext=".tiff", compression=None, quality=100):
-    for i, j in img_files:
-        r = Image.open(os.path.join(dir_out, f"r_{i}_{j}{ext}"))
-        g = Image.open(os.path.join(dir_out, f"g_{i}_{j}{ext}"))
-        b = Image.open(os.path.join(dir_out, f"b_{i}_{j}{ext}"))
-        a = Image.open(os.path.join(dir_out, f"a_{i}_{j}{ext}"))
-        rgb = Image.merge("RGBA", (r, g, b, a))
-        rgb.save(
-            os.path.join(dir_out, f"rgba_{i}_{j}{ext}"),
-            compression=compression,
-            quality=quality,
-        )
-
-
-def delete_file_safe(file_path):
-    try:
-        dfile = pathlib.Path(file_path)
-        if sys.version_info >= (3, 8, 0):
-            dfile.unlink(missing_ok=True)
-        else:
-            dfile.exists() and dfile.unlink()
-    except Exception as e:
-        print(str(e))
-
-
-def delete_tiles(img_files, dir_out, ext=".tiff"):
-    for i, j in img_files:
-        delete_file_safe(os.path.join(dir_out, f"rgba_{i}_{j}{ext}"))
-
-
-def delete_channel_files(img_files, dir_out, ext=".tiff"):
-    for i, j in img_files:
-        delete_file_safe(os.path.join(dir_out, f"r_{i}_{j}{ext}"))
-        delete_file_safe(os.path.join(dir_out, f"g_{i}_{j}{ext}"))
-        delete_file_safe(os.path.join(dir_out, f"b_{i}_{j}{ext}"))
-        delete_file_safe(os.path.join(dir_out, f"a_{i}_{j}{ext}"))
+    **Returns:** The same value
+    """
+    if not isinstance(value, int) or value <= 0:
+        raise ValueError(f"Invalid `{name}` value: {value!r}. It must be a positive integer.")
+    return value
