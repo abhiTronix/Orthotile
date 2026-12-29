@@ -193,7 +193,8 @@ class Stitcher:
         image = Image.new("RGBA", (self.width, self.height))
         for row, column in tqdm(coordinates, desc="Stitching"):
             path = get_tile_path(self.tiles_folder_path, row, column)
-            with Image.open(path) as tile:
+            # opened by path, Pillow would memory-map the tile and Windows couldn't delete it
+            with path.open("rb") as file, Image.open(file) as tile:
                 if (
                     tile.size != (self.tiles_size,) * 2
                     or row >= self.height
