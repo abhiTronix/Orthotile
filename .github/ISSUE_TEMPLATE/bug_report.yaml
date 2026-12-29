@@ -1,0 +1,88 @@
+name: Bug Report
+description: File a bug report for Orthotile 🐛
+title: "[Bug]: "
+labels: ["bug"]
+assignees:
+  - abhiTronix
+body:
+  - type: textarea
+    attributes:
+      label: Description
+      description: Please provide a brief description of the bug in 1-2 sentences.
+    validations:
+      required: true
+  - type: checkboxes
+    attributes:
+      label: Issue Checklist
+      description: "By posting this issue you acknowledge the following:"
+      options:
+        - label: I have searched open or closed [issues](https://github.com/abhiTronix/Orthotile/issues?q=is%3Aissue) and found nothing related or helpful.
+          required: true
+        - label: I have read the [README](https://github.com/abhiTronix/Orthotile#readme) and found nothing related or helpful.
+          required: true
+  - type: textarea
+    attributes:
+      label: Expected behaviour
+      description: Please describe precisely what you'd expect to happen.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Actual behaviour
+      description: Please describe precisely what is actually happening, and why you consider it to be a bug?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Steps to reproduce
+      description: Please describe the steps to reproduce the bug.
+      placeholder: |-
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Image details
+      description: Please paste the output of `rio info your_image.tiff` here. The `rio` command is installed along with Orthotile.
+      render: shell
+  - type: textarea
+    attributes:
+      label: Terminal log output
+      description: Please copy and paste the complete error traceback or any other relevant terminal output.
+      render: shell
+  - type: textarea
+    attributes:
+      label: Python Code(Optional)
+      description: Share the python code you are using(only if available) here or else leave this block empty. You can directly paste your python code here, no need for any backticks or formatting.
+      render: python
+  - type: input
+    attributes:
+      label: Orthotile Version
+      description: What version of Orthotile are you running? Run command `python -c "import orthotile; print(orthotile.__version__)"` to find out.
+      placeholder: ex. 0.2.0
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Python version
+      description: What version of Python are you running Orthotile on? Run command `python -V` to find out.
+      placeholder: ex. 3.14
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Operating System version
+      description: What Operating System are you using?
+      placeholder: ex. Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Any other Relevant Information?
+      description: Provide any other relevant information if available or else leave this block empty. If applicable, you can also drag-and-drop mockups or screenshots images here, or link to external assets.
+      placeholder: |-
+        ex. Related Issue: xyz/foo#4083
+    validations:
+      required: false
