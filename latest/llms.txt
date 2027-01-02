@@ -1,0 +1,22 @@
+# Orthotile
+
+> Cut huge orthomosaics into tiles, run any model, and get one georeferenced GeoTIFF back.
+
+## Get started
+
+- [Home](<https://abhitronix.github.io/Orthotile/latest/index.md>)
+- [Install](<https://abhitronix.github.io/Orthotile/latest/install/index.md>)
+- [Quick start](<https://abhitronix.github.io/Orthotile/latest/quick-start/index.md>)
+
+## Guide
+
+- [How it works](<https://abhitronix.github.io/Orthotile/latest/how-it-works/index.md>)
+- [Cut an image into tiles](<https://abhitronix.github.io/Orthotile/latest/tiling/index.md>)
+- [Stitch tiles into one image](<https://abhitronix.github.io/Orthotile/latest/stitching/index.md>)
+- [Use your model](<https://abhitronix.github.io/Orthotile/latest/models/index.md>)
+
+## Reference
+
+- [Benchmark](<https://abhitronix.github.io/Orthotile/latest/benchmark/index.md>)
+- [API](<https://abhitronix.github.io/Orthotile/latest/api/index.md>)
+- [Contributing](<https://abhitronix.github.io/Orthotile/latest/contributing/index.md>)

@@ -1,0 +1,86 @@
+# Use your model
+
+Orthotile doesn't run models, so any framework works. Every tile is a file: read it, run the model, and save the result.
+
+## Segmentation masks
+
+Save each mask over its tile, with the same name and size:
+
+```
+import orthotile
+import rasterio
+
+tiler = orthotile.Tiler("orthomosaic.tif", "tiles")
+tiler.generate_tiles(tile_dimensions=512, overlap=64)
+
+for path in tiler.out.glob("rgba_*.tiff"):
+    with rasterio.open(path) as tile:
+        pixels = tile.read([1, 2, 3])
+        profile = tile.profile
+    mask = model(pixels)  # your model, returns a (512, 512) uint8 array
+    profile.update(count=1, dtype="uint8")
+    with rasterio.open(path, "w", **profile) as file:
+        file.write(mask, 1)
+
+stitcher = orthotile.Stitcher(**tiler.get_metadata)
+mask_path = stitcher.stitch(cleanup_tiles=True)
+```
+
+- `tile.read()` returns `(bands, height, width)`, the order PyTorch uses. For other frameworks, use `numpy.moveaxis(pixels, 0, -1)`.
+- For scores instead of classes, set `dtype="float32"`. For one band per class, raise `count`.
+- Skipped blank tiles are 0 in the stitched mask.
+
+## Detections as map coordinates
+
+Use the transform of the tile, before you save anything over it:
+
+```
+import rasterio
+
+with rasterio.open("tiles/rgba_448_896.tiff") as tile:
+    left, top = tile.xy(y_min, x_min, offset="ul")
+    right, bottom = tile.xy(y_max, x_max, offset="ul")
+    crs = tile.crs
+```
+
+## Detections as GeoJSON
+
+GeoJSON opens in QGIS, in web maps and on GitHub. It uses longitude and latitude, so the corners are converted:
+
+```
+import json
+
+import rasterio
+from rasterio.warp import transform_geom
+
+features = []
+for path in tiler.out.glob("rgba_*.tiff"):
+    with rasterio.open(path) as tile:
+        # your model, returns boxes in pixels of the tile
+        for x_min, y_min, x_max, y_max, label, score in detect(tile.read([1, 2, 3])):
+            corners = [
+                (x_min, y_min),
+                (x_min, y_max),
+                (x_max, y_max),
+                (x_max, y_min),
+                (x_min, y_min),
+            ]
+            ring = [tile.xy(y, x, offset="ul") for x, y in corners]
+            box = {"type": "Polygon", "coordinates": [ring]}
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": transform_geom(tile.crs, "EPSG:4326", box),
+                    "properties": {"label": label, "score": score},
+                }
+            )
+
+with open("detections.geojson", "w") as file:
+    json.dump({"type": "FeatureCollection", "features": features}, file)
+```
+
+> [!NOTE]
+>
+> **Overlap finds some objects twice**
+>
+> An object in the overlap is on two tiles, so you get two boxes for it. Merge them with non-maximum suppression, for example [`torchvision.ops.nms`](<https://docs.pytorch.org/vision/stable/generated/torchvision.ops.nms.html>). If the image fits in memory, [SAHI](<https://github.com/obss/sahi>) does this for you.

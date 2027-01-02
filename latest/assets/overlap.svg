@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" font-family="system-ui, sans-serif" font-size="15">
+  <rect width="720" height="300" rx="10" fill="#0d1b16"/>
+  <rect x="60" y="60" width="270" height="170" fill="#b8f060"/>
+  <rect x="330" y="60" width="330" height="170" fill="#d6be8c"/>
+  <rect x="290" y="60" width="80" height="170" fill="#0d1b16" opacity=".22"/>
+  <rect x="60" y="60" width="310" height="170" fill="none" stroke="#b8f060" stroke-width="3"/>
+  <rect x="290" y="60" width="370" height="170" fill="none" stroke="#d6be8c" stroke-width="3" stroke-dasharray="8 5"/>
+  <path d="M330 50v190" stroke="#f4efe2" stroke-width="3"/>
+  <g fill="#0d1b16" font-weight="700" text-anchor="middle">
+    <text x="175" y="150">kept from tile 1</text>
+    <text x="515" y="150">kept from tile 2</text>
+  </g>
+  <g fill="#f4efe2" text-anchor="middle">
+    <text x="330" y="36">seam, in the middle of the overlap</text>
+    <path d="M290 250v10h80v-10" fill="none" stroke="#f4efe2" stroke-width="2"/>
+    <text x="330" y="282">overlap, on both tiles</text>
+  </g>
+</svg>
