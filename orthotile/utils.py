@@ -66,3 +66,21 @@ def validate_size(name: str, value: int) -> int:
     if not isinstance(value, int) or value <= 0:
         raise ValueError(f"Invalid `{name}` value: {value!r}. It must be a positive integer.")
     return value
+
+
+def validate_overlap(overlap: int, size: int) -> int:
+    """
+    Validates that the given overlap is a whole number from 0 to half the tile size.
+
+    Parameters:
+        overlap (int): overlap of neighbouring tiles in pixels.
+        size (int): width and height of the tiles in pixels.
+
+    **Returns:** The same overlap
+    """
+    if not isinstance(overlap, int) or not 0 <= overlap <= size // 2:
+        raise ValueError(
+            f"Invalid `overlap` value: {overlap!r}. It must be a whole number from 0 to "
+            f"{size // 2}, which is half the tile size."
+        )
+    return overlap
