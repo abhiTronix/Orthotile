@@ -207,6 +207,103 @@ def test_black_without_nodata_is_kept(make_tiler):
     assert len(tiler.get_tile_coordinates) == 2
 
 
+# ==== overlap ====
+
+
+@pytest.mark.parametrize("height, width", [(64, 96), (70, 101), (33, 32), (40, 9), (5, 7)])
+@pytest.mark.parametrize("size, overlap", [(32, 8), (32, 7), (32, 16), (31, 15), (2, 1)])
+def test_overlap_round_trip_is_lossless(make_tiler, height, width, size, overlap):
+    pixels = random_pixels(height, width)
+    tiler = make_tiler(pixels, **GEO)
+    tiler.generate_tiles(size, overlap=overlap)
+    for row, column in tiler.get_tile_coordinates:
+        tile = read_image(tiler.out / f"rgba_{row}_{column}.tiff")
+        part = pixels[row : row + size, column : column + size]
+        np.testing.assert_array_equal(tile[: part.shape[0], : part.shape[1]], part)
+    saved = Stitcher(**tiler.get_metadata).stitch(cleanup_tiles=True)
+    np.testing.assert_array_equal(read_image(saved), pixels)
+    with rasterio.open(saved) as image:
+        assert image.transform == GEO["transform"]
+
+
+@pytest.mark.parametrize(
+    "length, pad_edges, expected",
+    [
+        (80, True, [0, 24, 48]),  # fits exactly
+        (81, True, [0, 24, 48, 72]),
+        (81, False, [0, 24, 48]),
+        (8, True, [0]),
+    ],
+)
+def test_overlap_tile_positions(make_tiler, length, pad_edges, expected):
+    tiler = make_tiler(random_pixels(32, length))
+    tiler.generate_tiles(32, pad_edges, overlap=8)
+    assert tiler.get_tile_coordinates == [(0, column) for column in expected]
+
+
+def test_overlap_without_padding(make_tiler, caplog):
+    pixels = random_pixels(60, 83)
+    tiler = make_tiler(pixels)
+    tiler.generate_tiles(32, pad_edges=False, overlap=8)
+    assert "last 3 column(s) and 4 row(s)" in caplog.text
+    pixels[56:] = 0
+    pixels[:, 80:] = 0
+    np.testing.assert_array_equal(stitch(tiler), pixels)
+
+
+@pytest.mark.parametrize("overlap", [8, 7])
+def test_overlap_seam_is_in_the_middle(make_tiler, overlap):
+    tiler = make_tiler(random_pixels(50, 50))
+    tiler.generate_tiles(32, overlap=overlap)
+    for value, (row, column) in enumerate(tiler.get_tile_coordinates, start=1):
+        save_tiff(
+            tiler.out / f"rgba_{row}_{column}.tiff", np.full((32, 32, 1), value, dtype=np.uint8)
+        )
+    seam = 32 - overlap + overlap // 2
+    expected = np.ones((50, 50, 1), np.uint8)
+    expected[:, seam:] += 1
+    expected[seam:] += 2
+    np.testing.assert_array_equal(stitch(tiler), expected)
+
+
+@pytest.mark.parametrize("blank", [(0, 0), (0, 24), (24, 24), (48, 48)])
+def test_overlap_next_to_blank_tiles(make_tiler, blank):
+    row, column = blank
+    pixels = random_pixels(80, 80)
+    pixels[row : row + 32, column : column + 32] = 0
+    tiler = make_tiler(pixels)
+    tiler.generate_tiles(32, overlap=8)
+    assert blank not in tiler.get_tile_coordinates
+    assert len(tiler.get_tile_coordinates) == 8
+    np.testing.assert_array_equal(stitch(tiler), pixels)
+
+
+def test_overlap_with_blank_edges(make_tiler):
+    pixels = np.zeros((80, 80, 4), np.uint8)
+    pixels[32:48, 32:48] = random_pixels(16, 16)
+    tiler = make_tiler(pixels)
+    tiler.generate_tiles(32, overlap=8)
+    assert tiler.get_tile_coordinates == [(24, 24)]
+    np.testing.assert_array_equal(stitch(tiler), pixels)
+
+
+@pytest.mark.parametrize("overlap", [-1, 17, 8.0, "8", None])
+def test_invalid_overlap(make_tiler, tmp_path, overlap):
+    with pytest.raises(ValueError, match="`overlap` value"):
+        make_tiler(random_pixels()).generate_tiles(32, overlap=overlap)
+    with pytest.raises(ValueError, match="`overlap` value"):
+        Stitcher(tmp_path, 96, 64, 32, overlap=overlap)
+
+
+def test_stitch_forgotten_overlap_keeps_tiles(make_tiler):
+    tiler = make_tiler(random_pixels())
+    tiler.generate_tiles(32, overlap=8)
+    before = file_names(tiler.out)
+    with pytest.raises(ValueError, match="doesn't fit"):
+        Stitcher(tiler.out, 96, 64, 32).stitch(cleanup_tiles=True)
+    assert file_names(tiler.out) == before
+
+
 # ==== georeferencing ====
 
 GEO = {"crs": "EPSG:32643", "transform": from_origin(500000, 2000000, 0.05, 0.05)}
@@ -379,6 +476,7 @@ def test_metadata(make_tiler):
         "tiles_size": 32,
         "crs": None,
         "transform": Affine.identity(),
+        "overlap": 0,
     }
 
 
@@ -445,7 +543,11 @@ def test_stitch_missing_tile_is_transparent(make_tiler):
 
 @pytest.mark.parametrize(
     "wrong",
-    [{"tiles_size": 16}, {"orthomosaic_channel_width": 40, "orthomosaic_channel_height": 9}],
+    [
+        {"tiles_size": 16},
+        {"overlap": 8},
+        {"orthomosaic_channel_width": 40, "orthomosaic_channel_height": 9},
+    ],
 )
 def test_stitch_mismatched_metadata_keeps_tiles(make_tiler, wrong):
     tiler = make_tiler(random_pixels())

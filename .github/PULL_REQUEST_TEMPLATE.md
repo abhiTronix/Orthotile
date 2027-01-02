@@ -7,7 +7,7 @@ _Kindly briefly explain the changes you made here._
 
 ### Requirements / Checklist
 <!--- By pushing this PR you acknowledge the following: Put an `x` in all the boxes that apply(important): -->
-- [ ] I have read the [Development](https://github.com/abhiTronix/Orthotile#development) section of the README.
+- [ ] I have read the [Contributing](https://github.com/abhiTronix/Orthotile#contributing) section of the README.
 - [ ] I have added or updated tests, and `pytest` passes.
 - [ ] `ruff check .` and `ruff format --check .` pass.
 - [ ] I have updated the README accordingly(if required).

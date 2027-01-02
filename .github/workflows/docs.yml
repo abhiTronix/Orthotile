@@ -1,0 +1,56 @@
+# Copyright (c) 2023 Abhishek Thakur(@abhiTronix) <abhi.una12@gmail.com>
+
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+
+#    http://www.apache.org/licenses/LICENSE-2.0
+
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+name: Deploy docs
+
+# a push to main updates the "latest" version, a release adds its version number
+on:
+  push:
+    branches:
+      - main
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency: docs
+
+jobs:
+  deploy:
+    name: Deploy to GitHub Pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the gh-pages branch keeps every version
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: install pip_dependencies
+        run: |
+          python -m pip install -U pip
+          python -m pip install --group docs
+      - name: Update one version on the gh-pages branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages:gh-pages || echo "No gh-pages branch yet"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            mike deploy --push "${GITHUB_REF_NAME#orthotile-}"
+          else
+            mike deploy --push latest
+            mike set-default --push latest
+          fi

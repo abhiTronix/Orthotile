@@ -1,0 +1,92 @@
+[project]
+site_name = "Orthotile"
+site_description = "Cut huge orthomosaics into tiles, run any model, and get one georeferenced GeoTIFF back."
+site_url = "https://abhitronix.github.io/Orthotile/"
+repo_url = "https://github.com/abhiTronix/Orthotile"
+repo_name = "abhiTronix/Orthotile"
+edit_uri = "edit/main/docs/"
+copyright = "Apache-2.0"
+extra_css = ["stylesheets/extra.css"]
+nav = [
+  { "Home" = "index.md" },
+  { "Get started" = ["install.md", "quick-start.md"] },
+  { "Guide" = ["how-it-works.md", "tiling.md", "stitching.md", "models.md"] },
+  { "Benchmark" = "benchmark.md" },
+  { "API" = "api.md" },
+  { "Contributing" = "contributing.md" },
+]
+
+[project.theme]
+language = "en"
+custom_dir = "overrides"
+logo = "assets/icon.png"
+favicon = "assets/icon.png"
+icon.repo = "fontawesome/brands/github"
+icon.edit = "lucide/pencil"
+features = [
+  "content.action.edit",
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.instant",
+  "navigation.tabs",
+  "navigation.tabs.sticky",
+  "navigation.top",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme)"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+# The version menu. .github/workflows/docs.yml publishes the versions.
+[project.extra.version]
+provider = "mike"
+
+[project.plugins.mike]
+canonical_version = "latest" # search engines get one address per page
+
+# External fonts are downloaded at build time, so readers' browsers contact no third party.
+[project.plugins.privacy]
+
+[project.plugins.tags]
+
+# llms.txt and llms-full.txt, so that AI tools can read the docs.
+[project.plugins.llmstxt]
+full_output = "llms-full.txt"
+sections."Get started" = ["index.md", "install.md", "quick-start.md"]
+sections."Guide" = ["how-it-works.md", "tiling.md", "stitching.md", "models.md"]
+sections."Reference" = ["benchmark.md", "api.md", "contributing.md"]
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+tables = {}
+toc.permalink = true
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.highlight = {}
+pymdownx.inlinehilite = {}
+pymdownx.snippets.base_path = ["."]
+pymdownx.snippets.check_paths = true
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true
