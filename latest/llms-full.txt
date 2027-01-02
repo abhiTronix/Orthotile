@@ -282,6 +282,25 @@ The cache should hold two rows of blocks: image width × 1024 × bands × bytes 
 
 Orthotile doesn't run models, so any framework works. Every tile is a file: read it, run the model, and save the result.
 
+## Check the pixel size
+
+Models work best at the scale they were trained on. A car that is 40 pixels long at 10 cm per pixel is only 8 pixels long at 50 cm. Orthotile doesn't check or change the scale, so look at it before you cut the image:
+
+```
+import rasterio
+
+with rasterio.open("orthomosaic.tif") as image:
+    print(image.res, image.crs.linear_units)  # (0.1, 0.1) metre
+```
+
+All tiles have the same pixel size as the image, so one check is enough. If it doesn't match your model, resample the image first, for example to 50 cm with the `rio` command that comes with Rasterio:
+
+```
+rio warp orthomosaic.tif resampled.tif --res 0.5 --resampling average
+```
+
+The numbers are in the units of the CRS. In EPSG:4326 these are degrees, so add `--dst-crs` with a CRS in metres, such as the UTM zone of your area.
+
 ## Segmentation masks
 
 Save each mask over its tile, with the same name and size:

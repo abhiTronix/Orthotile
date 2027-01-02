@@ -722,6 +722,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#check-the-pixel-size" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check the pixel size
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#segmentation-masks" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -890,6 +901,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#check-the-pixel-size" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Check the pixel size
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#segmentation-masks" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -952,6 +974,17 @@
 
 <h1 id="use-your-model">Use your model<a class="headerlink" href="#use-your-model" title="Permanent link">&para;</a></h1>
 <p>Orthotile doesn't run models, so any framework works. Every tile is a file: read it, run the model, and save the result.</p>
+<h2 id="check-the-pixel-size">Check the pixel size<a class="headerlink" href="#check-the-pixel-size" title="Permanent link">&para;</a></h2>
+<p>Models work best at the scale they were trained on. A car that is 40 pixels long at 10 cm per pixel is only 8 pixels long at 50 cm. Orthotile doesn't check or change the scale, so look at it before you cut the image:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">rasterio</span>
+
+<span class="k">with</span> <span class="n">rasterio</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"orthomosaic.tif"</span><span class="p">)</span> <span class="k">as</span> <span class="n">image</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">image</span><span class="o">.</span><span class="n">res</span><span class="p">,</span> <span class="n">image</span><span class="o">.</span><span class="n">crs</span><span class="o">.</span><span class="n">linear_units</span><span class="p">)</span>  <span class="c1"># (0.1, 0.1) metre</span>
+</code></pre></div>
+<p>All tiles have the same pixel size as the image, so one check is enough. If it doesn't match your model, resample the image first, for example to 50 cm with the <code>rio</code> command that comes with Rasterio:</p>
+<div class="highlight"><pre><span></span><code>rio<span class="w"> </span>warp<span class="w"> </span>orthomosaic.tif<span class="w"> </span>resampled.tif<span class="w"> </span>--res<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span>--resampling<span class="w"> </span>average
+</code></pre></div>
+<p>The numbers are in the units of the CRS. In EPSG:4326 these are degrees, so add <code>--dst-crs</code> with a CRS in metres, such as the UTM zone of your area.</p>
 <h2 id="segmentation-masks">Segmentation masks<a class="headerlink" href="#segmentation-masks" title="Permanent link">&para;</a></h2>
 <p>Save each mask over its tile, with the same name and size:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">orthotile</span>
