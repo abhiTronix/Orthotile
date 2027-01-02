@@ -49,6 +49,36 @@ mask_path = stitcher.stitch(cleanup_tiles=True)
 - For scores instead of classes, set `dtype="float32"`. For one band per class, raise `count`.
 - Skipped blank tiles are 0 in the stitched mask.
 
+## Test for seams
+
+Take a small image that your model can process in one go, without blank areas. Then compare the scores of the tiles with the scores of the whole image, for a few overlaps:
+
+```
+import numpy as np
+import orthotile
+import rasterio
+
+with rasterio.open("small.tif") as image:
+    whole = model(image.read([1, 2, 3]))  # your model, returns (classes, height, width) scores
+
+for overlap in (0, 64, 128, 192):
+    tiler = orthotile.Tiler("small.tif", f"seams_{overlap}")
+    tiler.generate_tiles(tile_dimensions=512, overlap=overlap)
+    for path in tiler.out.glob("rgba_*.tiff"):
+        with rasterio.open(path) as tile:
+            scores = model(tile.read([1, 2, 3]))
+            profile = tile.profile
+        profile.update(count=len(scores), dtype="float32")
+        with rasterio.open(path, "w", **profile) as file:
+            file.write(scores.astype("float32"))
+    with rasterio.open(orthotile.Stitcher(**tiler.get_metadata).stitch()) as file:
+        error = np.abs(file.read() - whole)
+    # the border is padded differently, so leave it out
+    print(overlap, error[:, 100:-100, 100:-100].max())
+```
+
+Compare scores, not classes. Seams can be there before you see them in a mask. Use the smallest overlap with an error you can accept, and see [how to choose the first one](<https://abhitronix.github.io/Orthotile/latest/how-it-works/index.md#overlap-for-convolutional-models>).
+
 ## Detections as map coordinates
 
 Use the transform of the tile, before you save anything over it:

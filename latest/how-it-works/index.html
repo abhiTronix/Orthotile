@@ -671,6 +671,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Choose tile size and overlap">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#overlap-for-convolutional-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Overlap for convolutional models
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -931,6 +948,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Choose tile size and overlap">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#overlap-for-convolutional-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Overlap for convolutional models
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1003,11 +1037,57 @@
 <tr>
 <td><code>overlap</code></td>
 <td>64 for 512 px tiles</td>
-<td>Raise it if the seams are visible or your objects are larger. It can be up to half the tile size.</td>
+<td>Raise it if the seams are visible or your objects are larger. It can be up to half the tile size. For convolutional models you can <a href="#overlap-for-convolutional-models">work it out</a>.</td>
 </tr>
 </tbody>
 </table>
 <p>More overlap means more tiles. 64 px at tile size 512 gives about 30% more, and your model has to process all of them.</p>
+<h3 id="overlap-for-convolutional-models">Overlap for convolutional models<a class="headerlink" href="#overlap-for-convolutional-models" title="Permanent link">&para;</a></h3>
+<p>A convolutional model only looks at pixels within a certain distance, the radius of its receptive field. If every pixel in the stitched image has that much context in its tile, the seams are gone: the result is the same as running the model on the whole image at once.</p>
+<ol>
+<li><strong>Overlap:</strong> twice the radius, because each tile gives up half the overlap per side. A classic U-Net needs 92 pixels per side.</li>
+<li><strong>Stride:</strong> <code>tile_dimensions - overlap</code> has to be a multiple of the model's stride, the factor by which it shrinks the image. For a U-Net with 4 poolings that is 16, so round 92 up to 96 and use <code>overlap=192</code>.</li>
+</ol>
+<p>We tried this on a small network with the layout of a U-Net, with 512 px tiles:</p>
+<table>
+<thead>
+<tr>
+<th><code>overlap</code></th>
+<th>512 - <code>overlap</code> is a multiple of 16</th>
+<th>Pixels to process</th>
+<th>Largest error</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>64</td>
+<td>Yes</td>
+<td>1.3x</td>
+<td>0.06</td>
+</tr>
+<tr>
+<td>160</td>
+<td>Yes</td>
+<td>2.1x</td>
+<td>0.00003</td>
+</tr>
+<tr>
+<td>192</td>
+<td>Yes</td>
+<td>2.6x</td>
+<td>None, only rounding</td>
+</tr>
+<tr>
+<td>200</td>
+<td>No</td>
+<td>2.7x</td>
+<td>0.0004</td>
+</tr>
+</tbody>
+</table>
+<p>The error is relative to the average output. The weights were random, so the errors of your model will be different.</p>
+<p>Larger tiles make overlap cheaper: 192 pixels at tile size 1024 is 1.5x instead of 2.6x. And you may not need all of it, because pixels far away often matter little. <a href="../models/#test-for-seams">Test for seams</a> shows how to find the smallest overlap that is good enough.</p>
+<p>Overlap can't remove every difference if the model uses the whole tile at once, for example with global attention, or normalization computed on each tile.</p>
 <h2 id="when-to-use-it">When to use it<a class="headerlink" href="#when-to-use-it" title="Permanent link">&para;</a></h2>
 <p>Orthotile is a good fit if:</p>
 <ul>

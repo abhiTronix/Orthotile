@@ -744,6 +744,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#test-for-seams" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Test for seams
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#detections-as-map-coordinates" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -923,6 +934,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#test-for-seams" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Test for seams
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#detections-as-map-coordinates" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1010,6 +1032,31 @@
 <li>For scores instead of classes, set <code>dtype="float32"</code>. For one band per class, raise <code>count</code>.</li>
 <li>Skipped blank tiles are 0 in the stitched mask.</li>
 </ul>
+<h2 id="test-for-seams">Test for seams<a class="headerlink" href="#test-for-seams" title="Permanent link">&para;</a></h2>
+<p>Take a small image that your model can process in one go, without blank areas. Then compare the scores of the tiles with the scores of the whole image, for a few overlaps:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">orthotile</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">rasterio</span>
+
+<span class="k">with</span> <span class="n">rasterio</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="s2">"small.tif"</span><span class="p">)</span> <span class="k">as</span> <span class="n">image</span><span class="p">:</span>
+    <span class="n">whole</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">image</span><span class="o">.</span><span class="n">read</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">]))</span>  <span class="c1"># your model, returns (classes, height, width) scores</span>
+
+<span class="k">for</span> <span class="n">overlap</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">128</span><span class="p">,</span> <span class="mi">192</span><span class="p">):</span>
+    <span class="n">tiler</span> <span class="o">=</span> <span class="n">orthotile</span><span class="o">.</span><span class="n">Tiler</span><span class="p">(</span><span class="s2">"small.tif"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"seams_</span><span class="si">{</span><span class="n">overlap</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">tiler</span><span class="o">.</span><span class="n">generate_tiles</span><span class="p">(</span><span class="n">tile_dimensions</span><span class="o">=</span><span class="mi">512</span><span class="p">,</span> <span class="n">overlap</span><span class="o">=</span><span class="n">overlap</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">tiler</span><span class="o">.</span><span class="n">out</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"rgba_*.tiff"</span><span class="p">):</span>
+        <span class="k">with</span> <span class="n">rasterio</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">path</span><span class="p">)</span> <span class="k">as</span> <span class="n">tile</span><span class="p">:</span>
+            <span class="n">scores</span> <span class="o">=</span> <span class="n">model</span><span class="p">(</span><span class="n">tile</span><span class="o">.</span><span class="n">read</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">]))</span>
+            <span class="n">profile</span> <span class="o">=</span> <span class="n">tile</span><span class="o">.</span><span class="n">profile</span>
+        <span class="n">profile</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">count</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">scores</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="s2">"float32"</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">rasterio</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="s2">"w"</span><span class="p">,</span> <span class="o">**</span><span class="n">profile</span><span class="p">)</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+            <span class="n">file</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">scores</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="s2">"float32"</span><span class="p">))</span>
+    <span class="k">with</span> <span class="n">rasterio</span><span class="o">.</span><span class="n">open</span><span class="p">(</span><span class="n">orthotile</span><span class="o">.</span><span class="n">Stitcher</span><span class="p">(</span><span class="o">**</span><span class="n">tiler</span><span class="o">.</span><span class="n">get_metadata</span><span class="p">)</span><span class="o">.</span><span class="n">stitch</span><span class="p">())</span> <span class="k">as</span> <span class="n">file</span><span class="p">:</span>
+        <span class="n">error</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">abs</span><span class="p">(</span><span class="n">file</span><span class="o">.</span><span class="n">read</span><span class="p">()</span> <span class="o">-</span> <span class="n">whole</span><span class="p">)</span>
+    <span class="c1"># the border is padded differently, so leave it out</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">overlap</span><span class="p">,</span> <span class="n">error</span><span class="p">[:,</span> <span class="mi">100</span><span class="p">:</span><span class="o">-</span><span class="mi">100</span><span class="p">,</span> <span class="mi">100</span><span class="p">:</span><span class="o">-</span><span class="mi">100</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">())</span>
+</code></pre></div>
+<p>Compare scores, not classes. Seams can be there before you see them in a mask. Use the smallest overlap with an error you can accept, and see <a href="../how-it-works/#overlap-for-convolutional-models">how to choose the first one</a>.</p>
 <h2 id="detections-as-map-coordinates">Detections as map coordinates<a class="headerlink" href="#detections-as-map-coordinates" title="Permanent link">&para;</a></h2>
 <p>Use the transform of the tile, before you save anything over it:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">rasterio</span>

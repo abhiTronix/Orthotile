@@ -23,9 +23,31 @@ When stitching, each tile gives up half the overlap on every side that faces ano
 | Setting | Start with | Then |
 | --- | --- | --- |
 | `tile_dimensions` | The size your model was trained on, often 512 | Keep the scale of the training images too. A model trained on 5 cm pixels does badly on 30 cm pixels at any tile size. |
-| `overlap` | 64 for 512 px tiles | Raise it if the seams are visible or your objects are larger. It can be up to half the tile size. |
+| `overlap` | 64 for 512 px tiles | Raise it if the seams are visible or your objects are larger. It can be up to half the tile size. For convolutional models you can [work it out](<#overlap-for-convolutional-models>). |
 
 More overlap means more tiles. 64 px at tile size 512 gives about 30% more, and your model has to process all of them.
+
+### Overlap for convolutional models
+
+A convolutional model only looks at pixels within a certain distance, the radius of its receptive field. If every pixel in the stitched image has that much context in its tile, the seams are gone: the result is the same as running the model on the whole image at once.
+
+1. **Overlap:** twice the radius, because each tile gives up half the overlap per side. A classic U-Net needs 92 pixels per side.
+2. **Stride:** `tile_dimensions - overlap` has to be a multiple of the model's stride, the factor by which it shrinks the image. For a U-Net with 4 poolings that is 16, so round 92 up to 96 and use `overlap=192`.
+
+We tried this on a small network with the layout of a U-Net, with 512 px tiles:
+
+| `overlap` | 512 - `overlap` is a multiple of 16 | Pixels to process | Largest error |
+| --- | --- | --- | --- |
+| 64 | Yes | 1.3x | 0.06 |
+| 160 | Yes | 2.1x | 0.00003 |
+| 192 | Yes | 2.6x | None, only rounding |
+| 200 | No | 2.7x | 0.0004 |
+
+The error is relative to the average output. The weights were random, so the errors of your model will be different.
+
+Larger tiles make overlap cheaper: 192 pixels at tile size 1024 is 1.5x instead of 2.6x. And you may not need all of it, because pixels far away often matter little. [Test for seams](<https://abhitronix.github.io/Orthotile/latest/models/index.md#test-for-seams>) shows how to find the smallest overlap that is good enough.
+
+Overlap can't remove every difference if the model uses the whole tile at once, for example with global attention, or normalization computed on each tile.
 
 ## When to use it
 
