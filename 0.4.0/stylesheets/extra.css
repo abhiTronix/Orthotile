@@ -1,0 +1,78 @@
+/* Colours of the banner: irrigated fields, dry fields, young crops. */
+:root {
+  --md-primary-fg-color: #1f5c45;
+  --md-primary-fg-color--light: #3f8a6b;
+  --md-primary-fg-color--dark: #123a2d;
+  --md-accent-fg-color: #8a5a1f;
+  --md-accent-fg-color--transparent: #8a5a1f1a;
+}
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #9fd36a;
+  --md-primary-fg-color--light: #c3e89a;
+  --md-primary-fg-color--dark: #6fa53c;
+  --md-accent-fg-color: #e0c08a;
+  --md-accent-fg-color--transparent: #e0c08a1a;
+  --md-typeset-a-color: #9fd36a;
+}
+
+[data-md-color-scheme="slate"] .md-typeset .md-button--primary {
+  color: #0d1b16;
+}
+
+/* Keep parameter names in the first column whole. */
+.md-typeset td:first-child code {
+  white-space: nowrap;
+}
+
+/* Home page */
+.ot-hero {
+  text-align: center;
+  margin: 0 auto 2rem;
+}
+.ot-hero h1 {
+  font-size: 2.4rem;
+  font-weight: 700;
+  line-height: 1.15;
+  text-wrap: balance;
+  margin: 1.5rem 0 0.8rem;
+}
+.ot-hero .headerlink {
+  display: none;
+}
+.ot-lead {
+  font-size: 0.95rem;
+  max-width: 38rem;
+  margin: 0 auto 1.2rem;
+}
+.ot-hero pre {
+  text-align: left;
+}
+.ot-hero .highlight {
+  max-width: 24rem;
+  margin: 0 auto;
+}
+.ot-banner,
+.ot-demo {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.4rem;
+}
+.md-typeset .ot-demo {
+  max-width: 800px;
+  margin: 0 auto;
+}
+.ot-caption {
+  text-align: center;
+}
+.md-typeset .grid.ot-two {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+}
+@media screen and (max-width: 44.9375em) {
+  .ot-hero h1 {
+    font-size: 1.6rem;
+  }
+}
+.md-typeset .grid.cards .twemoji {
+  color: var(--md-primary-fg-color);
+}
