@@ -24,7 +24,9 @@ from importlib.metadata import version
 import numpy as np
 import pytest
 import rasterio
-from PIL import Image
+from rasterio.crs import CRS
+from rasterio.errors import NotGeoreferencedWarning
+from rasterio.transform import Affine, from_origin
 
 import orthotile
 from orthotile import Stitcher, Tiler
@@ -32,14 +34,21 @@ from orthotile import Stitcher, Tiler
 
 def random_pixels(height=64, width=96, bands=4, dtype=np.uint8):
     """Returns random pixels without any blank tile."""
-    return np.random.default_rng(0).integers(0, 250, (height, width, bands), dtype=dtype)
+    return np.random.default_rng(0).integers(1, 250, (height, width, bands), dtype=dtype)
 
 
-def save_tiff(path, pixels):
+def save_tiff(path, pixels, **profile):
     """Saves `(height, width, bands)` pixels as TIFF image."""
     height, width, bands = pixels.shape
     with rasterio.open(
-        path, "w", driver="GTiff", width=width, height=height, count=bands, dtype=pixels.dtype
+        path,
+        "w",
+        driver="GTiff",
+        width=width,
+        height=height,
+        count=bands,
+        dtype=pixels.dtype,
+        **profile,
     ) as dataset:
         dataset.write(np.moveaxis(pixels, -1, 0))
     return path
@@ -47,8 +56,8 @@ def save_tiff(path, pixels):
 
 def read_image(path):
     """Returns pixels of an image file."""
-    with Image.open(path) as image:
-        return np.array(image)
+    with rasterio.open(path) as image:
+        return np.moveaxis(image.read(), 0, -1)
 
 
 def file_names(folder):
@@ -60,17 +69,15 @@ def file_names(folder):
 def make_tiler(tmp_path):
     """Returns a function that creates a Tiler for given pixels, with `tmp_path/tiles` as output."""
 
-    def _make_tiler(pixels, name="image.tif"):
-        return Tiler(save_tiff(tmp_path / name, pixels), tmp_path / "tiles")
+    def _make_tiler(pixels, name="image.tif", **profile):
+        return Tiler(save_tiff(tmp_path / name, pixels, **profile), tmp_path / "tiles")
 
     return _make_tiler
 
 
 def stitch(tiler, **kwargs):
     """Stitches tiles of the given Tiler and returns pixels of the saved image."""
-    Stitcher(**tiler.get_metadata).stitch(**kwargs)
-    (saved,) = tiler.out.glob(f"*_rgba{kwargs.get('extension', '.png')}")
-    return read_image(saved)
+    return read_image(Stitcher(**tiler.get_metadata).stitch(**kwargs))
 
 
 def test_version():
@@ -168,10 +175,119 @@ def test_saturated_color_is_not_blank(make_tiler, color):
 
 def test_transparent_pixels_are_kept(make_tiler):
     pixels = random_pixels()
-    pixels[..., 3] = 0
+    pixels[:, ::2, 3] = 0
     tiler = make_tiler(pixels)
     tiler.generate_tiles(32)
     np.testing.assert_array_equal(stitch(tiler), pixels)
+
+
+def test_transparent_tiles_are_skipped(make_tiler):
+    pixels = random_pixels(32, 64)
+    pixels[:, :32, 3] = 0
+    tiler = make_tiler(pixels)
+    tiler.generate_tiles(32)
+    assert tiler.get_tile_coordinates == [(0, 32)]
+
+
+def test_nodata_is_transparent(make_tiler):
+    pixels = random_pixels(32, 96, bands=3)
+    pixels[:, :40] = 0
+    tiler = make_tiler(pixels, nodata=0)
+    tiler.generate_tiles(32)
+    assert tiler.get_tile_coordinates == [(0, 32), (0, 64)]
+    stitched = stitch(tiler)
+    np.testing.assert_array_equal(stitched[..., :3], pixels)
+    assert not stitched[:, :40, 3].any()
+    assert (stitched[:, 40:, 3] == 255).all()
+
+
+def test_black_without_nodata_is_kept(make_tiler):
+    tiler = make_tiler(np.zeros((32, 64, 3), np.uint8))
+    tiler.generate_tiles(32)
+    assert len(tiler.get_tile_coordinates) == 2
+
+
+# ==== georeferencing ====
+
+GEO = {"crs": "EPSG:32643", "transform": from_origin(500000, 2000000, 0.05, 0.05)}
+
+
+def test_georeferencing_is_kept(make_tiler):
+    tiler = make_tiler(random_pixels(70, 100), **GEO)
+    tiler.generate_tiles(32)
+    for row, column in tiler.get_tile_coordinates:
+        with rasterio.open(tiler.out / f"rgba_{row}_{column}.tiff") as tile:
+            assert tile.crs == GEO["crs"]
+            assert tile.transform.almost_equals(
+                GEO["transform"] @ Affine.translation(column, row), 1e-6
+            )
+    with rasterio.open(Stitcher(**tiler.get_metadata).stitch()) as image:
+        assert image.crs == GEO["crs"]
+        assert image.transform == GEO["transform"]
+
+
+def test_rotated_transform_is_kept(make_tiler):
+    transform = GEO["transform"] @ Affine.rotation(30)
+    tiler = make_tiler(random_pixels(), crs=GEO["crs"], transform=transform)
+    tiler.generate_tiles(32)
+    with rasterio.open(Stitcher(**tiler.get_metadata).stitch()) as image:
+        assert image.transform.almost_equals(transform, 1e-6)
+
+
+def test_georeferencing_is_read_from_tiles(make_tiler):
+    pixels = random_pixels(64, 96)
+    pixels[:32, :64] = 255  # first tile isn't at the origin
+    tiler = make_tiler(pixels, **GEO)
+    tiler.generate_tiles(32)
+    assert tiler.get_tile_coordinates[0] == (0, 64)
+    with rasterio.open(Stitcher(tiler.out, 96, 64, 32).stitch()) as image:
+        assert image.crs == GEO["crs"]
+        assert image.transform.almost_equals(GEO["transform"], 1e-6)
+
+
+def test_image_without_georeferencing(make_tiler, recwarn):
+    tiler = make_tiler(random_pixels())
+    recwarn.clear()
+    tiler.generate_tiles(32)
+    saved = Stitcher(**tiler.get_metadata).stitch()
+    assert not [w for w in recwarn if w.category is NotGeoreferencedWarning]
+    with rasterio.open(saved) as image:
+        assert image.crs is None
+        assert image.transform == Affine.identity()
+
+
+# ==== stitching a model's output ====
+
+
+@pytest.mark.parametrize(
+    "bands, dtype", [(1, np.uint8), (1, np.uint16), (3, np.uint8), (5, np.float32)]
+)
+def test_stitch_model_output(make_tiler, bands, dtype):
+    tiler = make_tiler(random_pixels(70, 100), **GEO)
+    tiler.generate_tiles(32)
+    expected = random_pixels(96, 128, bands, np.uint8).astype(dtype)
+    for row, column in tiler.get_tile_coordinates:
+        # models don't keep the georeferencing
+        save_tiff(
+            tiler.out / f"rgba_{row}_{column}.tiff",
+            expected[row : row + 32, column : column + 32],
+        )
+    with rasterio.open(Stitcher(**tiler.get_metadata).stitch()) as image:
+        assert image.dtypes == (np.dtype(dtype).name,) * bands
+        assert image.crs == CRS.from_string(GEO["crs"])
+        assert image.transform == GEO["transform"]
+        np.testing.assert_array_equal(np.moveaxis(image.read(), 0, -1), expected[:70, :100])
+
+
+@pytest.mark.parametrize("bands, dtype", [(1, np.uint8), (4, np.uint16)])
+def test_stitch_mixed_tiles(make_tiler, bands, dtype):
+    tiler = make_tiler(random_pixels())
+    tiler.generate_tiles(32)
+    save_tiff(tiler.out / "rgba_32_64.tiff", random_pixels(32, 32, bands, dtype))
+    before = file_names(tiler.out)
+    with pytest.raises(ValueError, match="All must be the same"):
+        Stitcher(**tiler.get_metadata).stitch(cleanup_tiles=True)
+    assert file_names(tiler.out) == before
 
 
 # ==== Tiler input and output ====
@@ -190,7 +306,7 @@ def test_string_paths(tmp_path):
     metadata = tiler.get_metadata
     metadata["tiles_folder_path"] = str(metadata["tiles_folder_path"])
     Stitcher(**metadata).stitch()
-    assert len(list(tiler.out.glob("*.png"))) == 1
+    assert len(list(tiler.out.glob("*_stitched.tiff"))) == 1
 
 
 def test_missing_image(tmp_path):
@@ -247,7 +363,7 @@ def test_other_files_are_ignored(make_tiler):
     tiler.generate_tiles(32)
     assert len(tiler.get_tile_coordinates) == 6
     stitch(tiler, cleanup_tiles=True)
-    assert [name for name in file_names(tiler.out) if not name.endswith(".png")] == others
+    assert [name for name in file_names(tiler.out) if not name.endswith("_stitched.tiff")] == others
     assert all((tiler.out / name).read_text() == "mine" for name in others)
 
 
@@ -261,28 +377,12 @@ def test_metadata(make_tiler):
         "orthomosaic_channel_width": 100,
         "orthomosaic_channel_height": 70,
         "tiles_size": 32,
+        "crs": None,
+        "transform": Affine.identity(),
     }
 
 
 # ==== Stitcher input and output ====
-
-
-@pytest.mark.parametrize("extension", [".png", ".tiff", ".PNG"])
-def test_stitch_extensions(make_tiler, extension):
-    pixels = random_pixels(70, 100)
-    tiler = make_tiler(pixels)
-    tiler.generate_tiles(32)
-    np.testing.assert_array_equal(stitch(tiler, extension=extension), pixels)
-
-
-@pytest.mark.parametrize("extension", [".jpg", ".xyz", "png", ""])
-def test_stitch_unsupported_extension(make_tiler, extension):
-    tiler = make_tiler(random_pixels())
-    tiler.generate_tiles(32)
-    before = file_names(tiler.out)
-    with pytest.raises(ValueError, match="Can't save"):
-        Stitcher(**tiler.get_metadata).stitch(extension=extension, cleanup_tiles=True)
-    assert file_names(tiler.out) == before
 
 
 def test_stitch_keeps_tiles_by_default(make_tiler):
@@ -302,6 +402,36 @@ def test_stitch_cleanup(make_tiler):
     np.testing.assert_array_equal(read_image(saved), pixels)
     with pytest.raises(ValueError, match="No tiles found"):
         stitcher.stitch()
+
+
+def test_stitch_full_disk_keeps_tiles(make_tiler, monkeypatch):
+    tiler = make_tiler(random_pixels(600, 600))
+    tiler.generate_tiles(200)
+    before = file_names(tiler.out)
+    write = Stitcher._write
+
+    def write_on_full_disk(self, save_path, coordinates):
+        write(self, save_path, coordinates)
+        with save_path.open("r+b") as file:
+            file.truncate(save_path.stat().st_size // 2)
+
+    monkeypatch.setattr(Stitcher, "_write", write_on_full_disk)
+    with pytest.raises(OSError):
+        Stitcher(**tiler.get_metadata).stitch(cleanup_tiles=True)
+    assert file_names(tiler.out) == before
+
+
+def test_stitch_lost_pixels_keep_tiles(make_tiler, monkeypatch):
+    tiler = make_tiler(random_pixels())
+    tiler.generate_tiles(32)
+    before = file_names(tiler.out)
+    write = Stitcher._write
+    monkeypatch.setattr(
+        Stitcher, "_write", lambda self, path, coordinates: write(self, path, coordinates[:-1])
+    )
+    with pytest.raises(OSError, match="Is the disk full"):
+        Stitcher(**tiler.get_metadata).stitch(cleanup_tiles=True)
+    assert file_names(tiler.out) == before
 
 
 def test_stitch_missing_tile_is_transparent(make_tiler):
