@@ -1,166 +1,116 @@
-# Orthotile
+<p align="center">
+  <img src="https://raw.githubusercontent.com/abhiTronix/Orthotile/main/docs/assets/banner.webp" alt="Orthotile. Tile it. Run any model. Get a map back. An aerial photo of farm fields breaks up into square tiles, and some of them have turned into masks." width="100%">
+</p>
 
-[![CI](https://github.com/abhiTronix/Orthotile/actions/workflows/ci.yml/badge.svg)](https://github.com/abhiTronix/Orthotile/actions/workflows/ci.yml)
-[![PyPI version](https://img.shields.io/pypi/v/orthotile.svg)](https://pypi.org/project/orthotile/)
-[![Python versions](https://img.shields.io/pypi/pyversions/orthotile.svg)](https://pypi.org/project/orthotile/)
-[![License](https://img.shields.io/pypi/l/orthotile.svg)](https://github.com/abhiTronix/Orthotile/blob/main/LICENSE)
+<p align="center">
+  <a href="https://abhitronix.github.io/Orthotile/"><b>Documentation</b></a> &nbsp;•&nbsp;
+  <a href="https://abhitronix.github.io/Orthotile/latest/quick-start/"><b>Quick start</b></a> &nbsp;•&nbsp;
+  <a href="https://abhitronix.github.io/Orthotile/latest/benchmark/"><b>Benchmark</b></a> &nbsp;•&nbsp;
+  <a href="https://github.com/abhiTronix/Orthotile/releases"><b>Releases</b></a>
+</p>
 
-A Python library for splitting high-res Orthomosaic TIFF images into tiles for Computer Vision tasks, and stitching them back. Tiles, stitched images and masks keep their georeferencing (CRS and transform), and the image never has to fit in memory.
+<p align="center">
+  <a href="https://github.com/abhiTronix/Orthotile/actions/workflows/ci.yml"><img src="https://github.com/abhiTronix/Orthotile/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://pypi.org/project/orthotile/"><img src="https://img.shields.io/pypi/v/orthotile.svg" alt="PyPI version"></a>
+  <a href="https://pypi.org/project/orthotile/"><img src="https://img.shields.io/pypi/pyversions/orthotile.svg" alt="Python versions"></a>
+  <a href="https://github.com/abhiTronix/Orthotile/blob/main/LICENSE"><img src="https://img.shields.io/pypi/l/orthotile.svg" alt="License"></a>
+</p>
 
-## Installation
+&nbsp;
+
+Orthotile cuts orthomosaics that don't fit in memory into georeferenced tiles, and stitches the output of **any model** back into one GeoTIFF that lines up with the original.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/abhiTronix/Orthotile/main/docs/assets/demo.webp" alt="Animation: an aerial photo of farm fields splits into 15 overlapping tiles. Each tile turns into a mask of its green plants. The masks join into one image with the same map coordinates as the photo, and line up with its fields." width="800">
+</p>
+
+<p align="center"><sub>Made with the quick start below. The "model" is a colour threshold that finds green plants.</sub></p>
+
+&nbsp;
+
+## Why not SAHI?
+
+[SAHI](https://github.com/obss/sahi) is great at finding objects in images that fit in memory. Orthotile is better when the image is too big for that, when you need a full-size mask, or when the result has to be on a map.
+
+| | Orthotile | SAHI |
+|---|---|---|
+| Memory to tile a 20000x20000 image | **983 MB**, or **176 MB** with a smaller cache | 2599 MB |
+| Time for the same image | 4.3 s | **2.3 s** |
+| Keeps the map position (CRS and transform) | ✅ | ❌ |
+| Stitches masks into one raster | ✅ | ❌ |
+| Keeps transparency, skips blank tiles | ✅ | ❌ |
+| Overlapping tiles | ✅ | ✅ |
+| Runs the model and merges duplicate boxes | ❌ | ✅ |
+
+[How we measured, and all numbers](https://abhitronix.github.io/Orthotile/latest/benchmark/)
+
+> [!TIP]
+> Only need boxes, and the image fits in memory? Use SAHI.
+
+&nbsp;
+
+## Install
 
 ```sh
 python -m pip install orthotile
 ```
 
-Requires Python 3.12 or newer. You don't need to install GDAL, it comes with the [rasterio](https://rasterio.readthedocs.io) wheels on:
+> [!NOTE]
+> Requires Python 3.12 or newer. You don't need to install GDAL. [Platforms and troubleshooting](https://abhitronix.github.io/Orthotile/latest/install/)
 
-| Platform | Architectures | Requires |
-|---|---|---|
-| Linux | x86_64, aarch64 | glibc 2.28 or newer (Debian 10+, Ubuntu 20.04+, RHEL 8+) |
-| macOS | arm64, x86_64 | macOS 15 or newer |
-| Windows | amd64, arm64 | |
+&nbsp;
 
-On minimal Linux images such as `python:3.14-slim`, `import orthotile` fails with `libexpat.so.1: cannot open shared object file`. Install that library first: `apt-get update && apt-get install -y libexpat1`.
+## Quick start
 
-There are no rasterio wheels for Alpine and other musl-based Linux distributions. There you need to [build rasterio](https://rasterio.readthedocs.io/en/stable/installation.html) against your own GDAL.
-
-## Usage
-
-### 1. Generate tiles from an orthomosaic TIFF image
+This runs as it is, with a [sample image](https://github.com/abhiTronix/Orthotile/raw/main/docs/assets/fields.tif) of farm fields in Kansas:
 
 ```python
-import orthotile
+from urllib.request import urlretrieve
 
-# initialize Tiler class with an 8-bit RGB or RGBA TIFF image and the output folder path
-tiler = orthotile.Tiler(orthomosaic_image_path="orthomosaic_image.tiff", output_folderpath="tiles")
-
-# generate tiles of given dimension
-tiler.generate_tiles(tile_dimensions=512)
-```
-
-Tiles are saved as `rgba_{row}_{column}.tiff`, where `row` and `column` are the position of the tile's top-left pixel in the orthomosaic. Each tile has the CRS of the orthomosaic and its own transform, so it opens at the right place in QGIS.
-
-- **Edges:** If the image size isn't a multiple of `tile_dimensions`, `pad_edges` decides what happens to the right and bottom edges:
-
-  | `pad_edges` | Edge tiles | Stitched image |
-  |---|---|---|
-  | `True` (default) | Filled up with transparent pixels | Complete |
-  | `False` | Left out, with a warning | Transparent at the right and bottom edges |
-
-- **Blank tiles:** Tiles that are fully white, transparent or nodata are skipped. They are transparent in the stitched image.
-- **Transparency:** A fourth band is always read as alpha. In RGB images, nodata pixels become transparent.
-- **Output folder:** It is created if missing. If it already has tiles, `generate_tiles()` raises a `FileExistsError` and leaves them as they are.
-
-### 2. Stitch tiles back to an orthomosaic image
-
-```python
-import orthotile
-
-# initialize Stitcher class with tiles folder path,
-# size of the original orthomosaic image and tile dimension/size
-stitcher = orthotile.Stitcher(
-    tiles_folder_path="tiles",
-    orthomosaic_channel_width=57588,
-    orthomosaic_channel_height=47222,
-    tiles_size=512,
-)
-
-# stitch tiles back to orthomosaic image and cleanup tiles
-image_path = stitcher.stitch(cleanup_tiles=True)
-```
-
-The image is saved in the tiles folder as `{timestamp}_stitched.tiff`, a compressed GeoTIFF with the CRS and transform of the tiles. It is compared with the tiles before they are deleted.
-
-### 3. Run a model on the tiles and stitch its masks
-
-Save each mask over its tile, with the same name and size. The stitched mask has the same bands and data type as your masks, and the georeferencing of the orthomosaic.
-
-```python
 import orthotile
 import rasterio
 
-tiler = orthotile.Tiler(orthomosaic_image_path="orthomosaic_image.tiff", output_folderpath="tiles")
-tiler.generate_tiles(tile_dimensions=512)
+urlretrieve("https://github.com/abhiTronix/Orthotile/raw/main/docs/assets/fields.tif", "fields.tif")
 
+# cut the image into tiles
+tiler = orthotile.Tiler("fields.tif", "tiles")
+tiler.generate_tiles(tile_dimensions=512, overlap=64)
+
+# replace each tile with a mask
 for path in tiler.out.glob("rgba_*.tiff"):
     with rasterio.open(path) as tile:
-        pixels = tile.read([1, 2, 3])
-    mask = model(pixels)  # your model, returns a (512, 512) uint8 array
-    with rasterio.open(
-        path, "w", driver="GTiff", width=512, height=512, count=1, dtype="uint8"
-    ) as file:
-        file.write(mask, 1)
+        red, green, blue, alpha = tile.read()
+        profile = tile.profile
+    mask = green > 1.2 * red  # your model goes here
+    profile.update(count=1)
+    with rasterio.open(path, "w", **profile) as file:
+        file.write(mask.astype("uint8") * 255, 1)
 
-# initialize Stitcher class with metadata from Tiler class directly
+# stitch the masks back into one GeoTIFF
 stitcher = orthotile.Stitcher(**tiler.get_metadata)
-mask_path = stitcher.stitch(cleanup_tiles=True)
+print(stitcher.stitch(cleanup_tiles=True))
 ```
 
-Skipped blank tiles are 0 in the stitched mask.
+Open the mask in [QGIS](https://qgis.org) together with `fields.tif`: it lies exactly over the fields.
 
-### 4. Convert detections to map coordinates
+&nbsp;
 
-Use the transform of the tile, before you save anything over it:
+## Learn more
 
-```python
-import rasterio
+- [How it works](https://abhitronix.github.io/Orthotile/latest/how-it-works/), and how to choose tile size and overlap
+- [Tiling](https://abhitronix.github.io/Orthotile/latest/tiling/): edges, blank tiles, transparency, memory
+- [Stitching](https://abhitronix.github.io/Orthotile/latest/stitching/): the saved file, and deleting tiles safely
+- [Use your model](https://abhitronix.github.io/Orthotile/latest/models/): masks, map coordinates, GeoJSON
+- [API](https://abhitronix.github.io/Orthotile/latest/api/)
 
-with rasterio.open("tiles/rgba_512_1024.tiff") as tile:
-    left, top = tile.xy(y_min, x_min, offset="ul")
-    right, bottom = tile.xy(y_max, x_max, offset="ul")
-    crs = tile.crs
-```
+&nbsp;
 
-## Orthotile vs SAHI
+## Contributing
 
-[SAHI](https://github.com/obss/sahi) is a popular library for running detection models on large images. It slices an image, runs the model on the slices and merges the detections. Orthotile is made for orthomosaics: georeferenced tiles on disk, any model in between, and a georeferenced raster back.
-
-| | Orthotile 0.3.0 | SAHI 0.20.3 |
-|---|---|---|
-| Keeps CRS and transform | ✅ | ❌ |
-| Reads the image in parts | ✅ | ❌ Loads all of it |
-| Stitches tiles or masks into one raster | ✅ | ❌ Returns detections as boxes and polygons |
-| Keeps transparency and nodata | ✅ | ❌ |
-| Skips blank tiles | ✅ | ❌ Only slices without annotations, for COCO datasets |
-| Overlapping tiles | ❌ Planned for 0.4.0 | ✅ |
-| Runs the model and merges duplicate detections | ❌ | ✅ |
-| COCO tools and command line | ❌ | ✅ |
-
-Cutting an RGB GeoTIFF into 512x512 TIFF tiles without overlap, with `Tiler.generate_tiles()` and `sahi.slicing.slice_image()`:
-
-| Image | Peak memory: Orthotile | Peak memory: SAHI | Time: Orthotile | Time: SAHI |
-|---|---|---|---|---|
-| 10000x10000 | **422 MB** | 723 MB | 1.0 s | **0.6 s** |
-| 20000x20000 | **940 MB** | 2482 MB | 4.5 s | **2.5 s** |
-
-SAHI is faster, but its memory grows with the image. Orthotile's levels off, because most of it is GDAL's cache, which is limited to 5% of RAM by default. Set the `GDAL_CACHEMAX=64` environment variable to lower it: the 20000x20000 image then needs 168 MB and 9.6 s. Stitching that image back took 926 MB and 13.4 s, including the check of the saved file.
-
-Median of 3 runs on Linux (WSL2) with 16 GB of RAM and Python 3.14, January 2027. The `GDAL_CACHEMAX=64` numbers are from one run.
-
-**Use SAHI** to detect objects in images that fit in memory. **Use Orthotile** for orthomosaics that don't, for segmentation masks, or when the result has to line up with a map.
-
-## Development
-
-With [Poetry](https://python-poetry.org) 2.2 or newer:
-
-```sh
-git clone https://github.com/abhiTronix/Orthotile.git
-cd Orthotile
-poetry install
-
-# run tests
-poetry run pytest
-
-# lint and format
-poetry run ruff check .
-poetry run ruff format .
-```
-
-Or with pip 25.1 or newer, in a virtual environment: `python -m pip install -e . --group dev`.
-
-To release, raise `version` in `pyproject.toml` and publish a GitHub release with the tag `orthotile-<version>`. The package is then tested, built and published to PyPI automatically, and the same wheel and `.tar.gz` are attached to the release.
+Bug reports and ideas are welcome in the [issues](https://github.com/abhiTronix/Orthotile/issues). To work on the code, see [Contributing](https://abhitronix.github.io/Orthotile/latest/contributing/).
 
 ## License
 
 Copyright (c) 2023 [Abhishek Thakur (@abhiTronix)](https://github.com/abhiTronix). Released under the [Apache 2.0 License](https://github.com/abhiTronix/Orthotile/blob/main/LICENSE).
+
+Aerial photos: USDA National Agriculture Imagery Program (NAIP), 2023, public domain.

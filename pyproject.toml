@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "orthotile"
-version = "0.3.0"
+version = "0.4.0"
 description = "A python library for splitting high-res Orthomosaic TIFF images into tiles for Computer Vision tasks, and stitching them back."
 readme = "README.md"
 authors = [{name = "Abhishek Thakur", email = "abhi.una12@gmail.com"}]
